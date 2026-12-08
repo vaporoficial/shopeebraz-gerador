@@ -7,19 +7,16 @@ const path = require('path');
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Chaves opcionais da API de Afiliados Shopee (Configure no painel Environment do Render)
-const SHOPEE_APP_ID = process.env.SHOPEE_APP_ID || '';
-const SHOPEE_SECRET = process.env.SHOPEE_SECRET || '';
-
 const HEADERS_NAVEGADOR = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
   'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
 };
 
-// Converte URL de imagem externa para Base64 no servidor (evita bloqueio CORS no Canvas)
+// Baixa e converte imagem para Base64 no servidor (evita bloqueio CORS no Canvas)
 async function baixarImagemBase64(imageUrl) {
   if (!imageUrl) return null;
   try {
@@ -56,80 +53,142 @@ async function resolverUrlFinal(url) {
   }
 }
 
-// 1. Extração Oficial Mercado Livre
+// 1. Extração Mercado Livre
 async function extrairMercadoLivre(url, html) {
   const matchId = url.match(/MLB-?(\d+)/i) || html.match(/MLB-?(\d+)/i);
   if (matchId) {
     const itemId = `MLB${matchId[1]}`;
-    const { data } = await axios.get(`https://api.mercadolibre.com/items/${itemId}`, { timeout: 8000 });
-    const imgUrl = data.pictures?.[0]?.secure_url || data.thumbnail?.replace('-I.jpg', '-O.jpg');
+    const { data } = await axios.get(`https://api.mercadolibre.com/items/${itemId}`, {
+      timeout: 8000
+    });
+    const imgUrl =
+      data.pictures?.[0]?.secure_url || data.thumbnail?.replace('-I.jpg', '-O.jpg');
     return {
       loja: 'Mercado Livre',
-      titulo: data.title,
-      precoOriginal: data.original_price ? Number(data.original_price).toFixed(2).replace('.', ',') : '',
-      precoOferta: data.price ? Number(data.price).toFixed(2).replace('.', ',') : '',
-      imagemUrl: imgUrl
+      titulo: data.title || '',
+      precoOriginal: data.original_price
+        ? Number(data.original_price).toFixed(2).replace('.', ',')
+        : '',
+      precoOferta: data.price
+        ? Number(data.price).toFixed(2).replace('.', ',')
+        : '',
+      imagemUrl: imgUrl || '',
+      linkAfiliado: url
     };
   }
   return null;
 }
 
-// 2. Extração Shopee (Via Open API de Afiliados ou Fallback OpenGraph)
+// Chamada assinada para GraphQL API de Afiliados da Shopee
+async function chamarShopeeGraphQL(query) {
+  const appId = String(process.env.SHOPEE_APP_ID || '').replace(/\D/g, '');
+  const secret = String(process.env.SHOPEE_SECRET || '').trim();
+  if (!appId || !secret) return null;
+
+  const payload = JSON.stringify({ query });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const factor = `${appId}${timestamp}${payload}${secret}`;
+  const signature = crypto.createHash('sha256').update(factor).digest('hex');
+
+  const resp = await axios.post(
+    'https://open-api.affiliate.shopee.com.br/graphql',
+    payload,
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `SHA256 Credential=${appId}, Timestamp=${timestamp}, Signature=${signature}`
+      },
+      timeout: 10000
+    }
+  );
+  return resp.data;
+}
+
+// 2. Extração Shopee + Conversão para Link Curto de Afiliado
 async function extrairShopee(finalUrl, html) {
-  // Extrai shopId e itemId da URL (padrão i.12345.67890 ou product/12345/67890)
-  const matchIds = finalUrl.match(/i\.(\d+)\.(\d+)/) || finalUrl.match(/product\/(\d+)\/(\d+)/);
+  const matchIds =
+    finalUrl.match(/i\.(\d+)\.(\d+)/) ||
+    finalUrl.match(/product\/(\d+)\/(\d+)/) ||
+    finalUrl.match(/-i\.(\d+)\.(\d+)/);
 
-  // Se as chaves de afiliado estiverem configuradas no Render, usa a API Oficial (Zero bloqueio)
-  if (SHOPEE_APP_ID && SHOPEE_SECRET && matchIds) {
-    const itemId = Number(matchIds[2]);
-    const query = `query { productOfferV2(itemId: ${itemId}) { nodes { productName imageUrl priceMin priceMax offerLink } } }`;
-    const payload = JSON.stringify({ query });
-    const timestamp = Math.floor(Date.now() / 1000);
-    const factor = `${SHOPEE_APP_ID}${timestamp}${payload}${SHOPEE_SECRET}`;
-    const signature = crypto.createHash('sha256').update(factor).digest('hex');
+  const itemIdLimpo = matchIds ? String(matchIds[2]).replace(/\D/g, '') : '';
 
+  let titulo = '';
+  let precoOriginal = '';
+  let precoOferta = '';
+  let imagemUrl = '';
+  let linkAfiliado = '';
+
+  if (itemIdLimpo) {
     try {
-      const resp = await axios.post('https://open-api.affiliate.shopee.com.br/graphql', payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `SHA256 Credential=${SHOPEE_APP_ID}, Timestamp=${timestamp}, Signature=${signature}`
-        }
-      });
-      const node = resp.data?.data?.productOfferV2?.nodes?.[0];
+      const queryProd = `query { productOfferV2(itemId: ${Number(itemIdLimpo)}) { nodes { productName imageUrl priceMin priceMax offerLink } } }`;
+      const dataProd = await chamarShopeeGraphQL(queryProd);
+      const node = dataProd?.data?.productOfferV2?.nodes?.[0];
       if (node) {
-        return {
-          loja: 'Shopee',
-          titulo: node.productName,
-          precoOriginal: node.priceMax ? Number(node.priceMax).toFixed(2).replace('.', ',') : '',
-          precoOferta: node.priceMin ? Number(node.priceMin).toFixed(2).replace('.', ',') : '',
-          imagemUrl: node.imageUrl
-        };
+        titulo = node.productName || '';
+        precoOriginal = node.priceMax
+          ? Number(node.priceMax).toFixed(2).replace('.', ',')
+          : '';
+        precoOferta = node.priceMin
+          ? Number(node.priceMin).toFixed(2).replace('.', ',')
+          : '';
+        imagemUrl = node.imageUrl || '';
+        linkAfiliado = node.offerLink || '';
       }
-    } catch (e) {
-      console.error('Fallback Shopee OpenGraph:', e.message);
+    } catch (err) {
+      console.error('Erro productOfferV2:', err.response?.data || err.message);
     }
   }
 
-  // Fallback via HTML / Meta Tags
-  const $ = cheerio.load(html);
-  const titulo = $('meta[property="og:title"]').attr('content')?.replace(/\s*\|\s*Shopee Brasil.*/i, '') || '';
-  const imagemUrl = $('meta[property="og:image"]').attr('content') || '';
-  const desc = $('meta[property="og:description"]').attr('content') || '';
-  const precoMatch = desc.match(/R\$\s*([\d.,]+)/);
+  // Gera link curto oficial de afiliado
+  try {
+    const urlLimpa = finalUrl.split('?')[0];
+    const queryShort = `mutation { generateShortLink(input: { originUrl: "${urlLimpa}", subIds: ["shopeebraz"] }) { shortLink } }`;
+    const dataShort = await chamarShopeeGraphQL(queryShort);
+    const shortLink = dataShort?.data?.generateShortLink?.shortLink;
+    if (shortLink) {
+      linkAfiliado = shortLink;
+    }
+  } catch (err) {
+    console.error('Erro generateShortLink:', err.response?.data || err.message);
+  }
+
+  // Fallback HTML caso não venha tudo da API
+  if (!titulo || !imagemUrl) {
+    const $ = cheerio.load(html);
+    if (!titulo) {
+      titulo =
+        $('meta[property="og:title"]')
+          .attr('content')
+          ?.replace(/\s*\|\s*Shopee Brasil.*/i, '') || '';
+    }
+    if (!imagemUrl) {
+      imagemUrl = $('meta[property="og:image"]').attr('content') || '';
+    }
+    if (!precoOferta) {
+      const desc = $('meta[property="og:description"]').attr('content') || '';
+      const precoMatch = desc.match(/R\$\s*([\d.,]+)/);
+      if (precoMatch) precoOferta = precoMatch[1];
+    }
+  }
 
   return {
     loja: 'Shopee',
     titulo,
-    precoOriginal: '',
-    precoOferta: precoMatch ? precoMatch[1] : '',
-    imagemUrl
+    precoOriginal,
+    precoOferta,
+    imagemUrl,
+    linkAfiliado
   };
 }
 
-// 3. Extração Magalu (JSON-LD + OpenGraph)
-async function extrairMagalu(html) {
+// 3. Extração Magalu
+async function extrairMagalu(url, html) {
   const $ = cheerio.load(html);
-  let titulo = $('meta[property="og:title"]').attr('content') || $('h1').first().text().trim();
+  let titulo =
+    $('meta[property="og:title"]').attr('content') ||
+    $('h1').first().text().trim() ||
+    '';
   let imagemUrl = $('meta[property="og:image"]').attr('content') || '';
   let precoOferta = '';
   let precoOriginal = '';
@@ -137,12 +196,19 @@ async function extrairMagalu(html) {
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
       const json = JSON.parse($(el).html());
-      const prod = Array.isArray(json) ? json.find(i => i['@type'] === 'Product') : (json['@type'] === 'Product' ? json : null);
+      const prod = Array.isArray(json)
+        ? json.find((i) => i['@type'] === 'Product')
+        : json['@type'] === 'Product'
+        ? json
+        : null;
       if (prod) {
         if (prod.name) titulo = prod.name;
-        if (prod.image) imagemUrl = Array.isArray(prod.image) ? prod.image[0] : prod.image;
+        if (prod.image)
+          imagemUrl = Array.isArray(prod.image) ? prod.image[0] : prod.image;
         const offer = Array.isArray(prod.offers) ? prod.offers[0] : prod.offers;
-        if (offer?.price) precoOferta = Number(offer.price).toFixed(2).replace('.', ',');
+        if (offer?.price) {
+          precoOferta = Number(offer.price).toFixed(2).replace('.', ',');
+        }
       }
     } catch (_) {}
   });
@@ -152,54 +218,96 @@ async function extrairMagalu(html) {
     titulo: titulo.replace(/\s*-\s*Magazine Luiza.*/i, '').trim(),
     precoOriginal,
     precoOferta,
-    imagemUrl
+    imagemUrl,
+    linkAfiliado: url
   };
 }
 
-// Rota Principal de Extração
+// Processa um único link
+async function processarLinkUnico(url) {
+  const { finalUrl, html } = await resolverUrlFinal(url);
+  const urlLower = finalUrl.toLowerCase();
+
+  let dados = null;
+  if (urlLower.includes('mercadolivre') || urlLower.includes('mercadolibre')) {
+    dados = await extrairMercadoLivre(finalUrl, html);
+  } else if (urlLower.includes('shopee')) {
+    dados = await extrairShopee(finalUrl, html);
+  } else if (urlLower.includes('magalu') || urlLower.includes('magazine')) {
+    dados = await extrairMagalu(finalUrl, html);
+  }
+
+  if (!dados) {
+    const $ = cheerio.load(html);
+    dados = {
+      loja: 'Oferta',
+      titulo: $('meta[property="og:title"]').attr('content') || '',
+      precoOriginal: '',
+      precoOferta: '',
+      imagemUrl: $('meta[property="og:image"]').attr('content') || '',
+      linkAfiliado: url
+    };
+  }
+
+  const imagemBase64 = await baixarImagemBase64(dados.imagemUrl);
+
+  return {
+    sucesso: true,
+    urlOriginal: url,
+    loja: dados.loja,
+    titulo: dados.titulo,
+    precoOriginal: dados.precoOriginal,
+    precoOferta: dados.precoOferta,
+    linkAfiliado: dados.linkAfiliado || url,
+    imagemBase64
+  };
+}
+
+// Rota individual
 app.post('/api/extrair', async (req, res) => {
   const { url } = req.body;
   if (!url) return res.status(400).json({ erro: 'Envie uma URL válida.' });
 
   try {
-    const { finalUrl, html } = await resolverUrlFinal(url);
-    const urlLower = finalUrl.toLowerCase();
-
-    let dados = null;
-    if (urlLower.includes('mercadolivre') || urlLower.includes('mercadolibre')) {
-      dados = await extrairMercadoLivre(finalUrl, html);
-    } else if (urlLower.includes('shopee')) {
-      dados = await extrairShopee(finalUrl, html);
-    } else if (urlLower.includes('magalu') || urlLower.includes('magazine')) {
-      dados = await extrairMagalu(html);
-    }
-
-    if (!dados) {
-      const $ = cheerio.load(html);
-      dados = {
-        loja: 'Oferta',
-        titulo: $('meta[property="og:title"]').attr('content') || '',
-        precoOriginal: '',
-        precoOferta: '',
-        imagemUrl: $('meta[property="og:image"]').attr('content') || ''
-      };
-    }
-
-    // Baixa e converte a imagem para Base64 direto no servidor
-    const imagemBase64 = await baixarImagemBase64(dados.imagemUrl);
-
-    return res.json({
-      sucesso: true,
-      loja: dados.loja,
-      titulo: dados.titulo,
-      precoOriginal: dados.precoOriginal,
-      precoOferta: dados.precoOferta,
-      imagemBase64
-    });
+    const resultado = await processarLinkUnico(url);
+    return res.json(resultado);
   } catch (err) {
-    return res.status(500).json({ erro: 'Falha ao processar link.', detalhe: err.message });
+    return res
+      .status(500)
+      .json({ erro: 'Falha ao processar link.', detalhe: err.message });
   }
 });
 
+// Rota em massa (até 20 links)
+app.post('/api/extrair-lote', async (req, res) => {
+  const { urls } = req.body;
+  if (!Array.isArray(urls) || urls.length === 0) {
+    return res.status(400).json({ erro: 'Envie uma lista de links válida.' });
+  }
+
+  const listaLimpa = urls
+    .map((u) => String(u).trim())
+    .filter((u) => u.startsWith('http'))
+    .slice(0, 20);
+
+  const resultados = [];
+  for (const url of listaLimpa) {
+    try {
+      const item = await processarLinkUnico(url);
+      resultados.push(item);
+    } catch (err) {
+      resultados.push({
+        sucesso: false,
+        urlOriginal: url,
+        erro: err.message
+      });
+    }
+  }
+
+  return res.json({ sucesso: true, itens: resultados });
+});
+
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Servidor Achadinhos Shopeebraz rodando na porta ${PORT}`));
+app.listen(PORT, () =>
+  console.log(`Servidor Achadinhos Shopeebraz rodando na porta ${PORT}`)
+);
