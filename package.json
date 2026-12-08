@@ -1,7 +1,7 @@
 {
   "name": "shopeebraz-gerador",
   "version": "1.0.0",
-  "description": "Gerador de artes de ofertas Achadinhos Shopeebraz",
+  "description": "Gerador de artes de ofertas Achadinhos Shopeebraz (Individual e em Massa)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
