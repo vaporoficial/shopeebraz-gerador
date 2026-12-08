@@ -3,99 +3,152 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Achadinhos Shopeebraz - Gerador Oficial</title>
+  <title>Achadinhos Shopeebraz - Gerador Completo</title>
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-8">
-  <div class="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-    
-    <!-- Painel Esquerdo: Controles -->
-    <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="flex items-center justify-between">
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-6">
+  <div class="max-w-7xl mx-auto space-y-6">
+
+    <!-- Cabeçalho -->
+    <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl px-5 py-4">
+      <div>
         <h1 class="text-xl font-extrabold text-amber-400">🐔 Achadinhos Shopeebraz</h1>
-        <label class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg cursor-pointer border border-slate-700">
-          Trocar Moldura
+        <p class="text-xs text-slate-400">Shopee, Magalu e Mercado Livre • Link Afiliado Curto • Individual & Em Massa</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-2 rounded-xl cursor-pointer border border-slate-700 font-semibold">
+          🖼️ Trocar Moldura
           <input type="file" id="inputMoldura" accept="image/*" class="hidden" />
         </label>
       </div>
+    </div>
 
-      <!-- Link do Produto -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-1">Link Shopee, Magalu ou Mercado Livre</label>
-        <div class="flex gap-2">
-          <input id="inputUrl" type="url" placeholder="Cole o link do produto aqui..."
-            class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-amber-400" />
-          <button id="btnBuscar" onclick="buscarProduto()"
-            class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-sm transition">
-            Buscar
-          </button>
-        </div>
-        <p id="statusMsg" class="text-xs text-slate-400 mt-1.5"></p>
-      </div>
+    <!-- Editor Individual + Preview -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400">1. Gerador Individual</h2>
 
-      <!-- Título -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-400 mb-1">Nome do Anúncio</label>
-        <input id="inputTitulo" type="text" oninput="desenharArte()" placeholder="Nome do produto..."
-          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-      </div>
-
-      <!-- Preços -->
-      <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs font-semibold text-slate-400 mb-1">Preço Original (De)</label>
-          <input id="inputPrecoDe" type="text" oninput="desenharArte()" placeholder="Ex: 149,90"
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Link do Produto</label>
+          <div class="flex gap-2">
+            <input id="inputUrl" type="url" placeholder="Cole 1 link aqui..."
+              class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-400" />
+            <button id="btnBuscar" onclick="buscarProduto()"
+              class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm transition">
+              Buscar
+            </button>
+          </div>
+          <p id="statusMsg" class="text-xs text-slate-400 mt-1"></p>
+        </div>
+
+        <!-- Link Afiliado Encurtado -->
+        <div>
+          <label class="block text-xs font-semibold text-emerald-400 mb-1">🔗 Link Afiliado Encurtado</label>
+          <div class="flex gap-2">
+            <input id="inputLinkAfiliado" type="text" placeholder="Link encurtado aparecerá aqui..."
+              class="flex-1 bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-xs text-emerald-300" />
+            <button onclick="copiarTextoSimples(document.getElementById('inputLinkAfiliado').value, 'Link copiado!')"
+              class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl text-xs">
+              Copiar Link
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Nome do Anúncio</label>
+          <input id="inputTitulo" type="text" oninput="desenharArte()" placeholder="Nome do produto..."
             class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
         </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-400 mb-1">Preço Oferta (Por)</label>
-          <input id="inputPrecoPor" type="text" oninput="desenharArte()" placeholder="Ex: 79,90"
-            class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
-        </div>
-      </div>
 
-      <!-- Botão de Cupom -->
-      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-bold text-amber-400">🎟️ Cupom de Desconto</span>
-          <button id="btnToggleCupom" onclick="toggleCupom()"
-            class="text-xs px-3 py-1 rounded-lg font-bold bg-slate-800 text-slate-300">
-            + Adicionar Cupom
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Preço De (R$)</label>
+            <input id="inputPrecoDe" type="text" oninput="desenharArte()" placeholder="Ex: 149,90"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Preço Por (R$)</label>
+            <input id="inputPrecoPor" type="text" oninput="desenharArte()" placeholder="Ex: 79,90"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- Botão de Cupom -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-400">🎟️ Cupom de Desconto</span>
+            <button id="btnToggleCupom" onclick="toggleCupom()"
+              class="text-xs px-3 py-1 rounded-lg font-bold bg-slate-800 text-slate-300">
+              + Adicionar Cupom
+            </button>
+          </div>
+          <input id="inputCupom" type="text" oninput="desenharArte()" placeholder="Código do cupom (ex: BRAZ20)"
+            class="hidden w-full bg-slate-900 border border-amber-500/50 rounded-lg px-3 py-2 text-sm uppercase font-bold text-amber-300" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400">Zoom da Foto</label>
+            <input id="rangeZoom" type="range" min="0.4" max="2.0" step="0.05" value="1" oninput="desenharArte()" class="w-full accent-amber-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400">Posição Vertical</label>
+            <input id="rangeY" type="range" min="-200" max="200" step="5" value="-30" oninput="desenharArte()" class="w-full accent-amber-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <button onclick="copiarCanvasParaClipboard(canvas)"
+            class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs transition">
+            🖼️ Copiar Foto
+          </button>
+          <button onclick="baixarPng()"
+            class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-2.5 rounded-xl text-xs transition">
+            ⬇️ Baixar PNG
+          </button>
+          <button onclick="copiarLegenda()"
+            class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl text-xs transition">
+            📋 Copiar Texto
           </button>
         </div>
-        <input id="inputCupom" type="text" oninput="desenharArte()" placeholder="Digite o código (ex: BRAZ20)"
-          class="hidden w-full bg-slate-900 border border-amber-500/50 rounded-lg px-3 py-2 text-sm uppercase font-bold text-amber-300" />
       </div>
 
-      <!-- Ajuste da Foto -->
-      <div class="grid grid-cols-2 gap-3 pt-1">
-        <div>
-          <label class="block text-xs text-slate-400">Zoom da Foto</label>
-          <input id="rangeZoom" type="range" min="0.4" max="2.0" step="0.05" value="1" oninput="desenharArte()" class="w-full accent-amber-400" />
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400">Posição Vertical</label>
-          <input id="rangeY" type="range" min="-200" max="200" step="5" value="-30" oninput="desenharArte()" class="w-full accent-amber-400" />
-        </div>
-      </div>
-
-      <!-- Botões de Ação -->
-      <div class="flex gap-3 pt-2">
-        <button onclick="baixarPng()"
-          class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 rounded-xl text-sm transition">
-          ⬇️ Baixar Arte (PNG)
-        </button>
-        <button onclick="copiarLegenda()"
-          class="bg-slate-800 hover:bg-slate-700 text-white font-bold px-4 py-3 rounded-xl text-sm transition">
-          📋 Copiar Texto
-        </button>
+      <!-- Preview 1080x1080 -->
+      <div class="lg:col-span-7 flex flex-col items-center justify-center bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <canvas id="canvasArte" width="1080" height="1080" class="w-full max-w-[480px] rounded-xl shadow-2xl bg-white"></canvas>
+        <p class="text-xs text-slate-500 mt-2">Dica: Você pode dar Ctrl+V em qualquer print para substituir a foto atual.</p>
       </div>
     </div>
 
-    <!-- Painel Direito: Preview 1080x1080 -->
-    <div class="lg:col-span-7 flex flex-col items-center justify-center bg-slate-900 border border-slate-800 rounded-2xl p-4">
-      <canvas id="canvasArte" width="1080" height="1080" class="w-full max-w-[520px] rounded-xl shadow-2xl bg-white"></canvas>
-      <p class="text-xs text-slate-500 mt-3">Dica: Você também pode dar Ctrl+V em qualquer print para trocar a foto.</p>
+    <!-- Gerador em Massa -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-extrabold text-amber-400">⚡ Gerador em Massa (Vários Links de Uma Vez)</h2>
+          <p class="text-xs text-slate-400">Cole vários links (um por linha). O sistema gera a arte na moldura, descrição, valor e link curto de cada item.</p>
+        </div>
+        <span id="statusLote" class="text-xs font-bold text-amber-300"></span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-9">
+          <textarea id="inputLoteUrls" rows="4"
+            placeholder="Cole seus links aqui, um por linha:&#10;https://s.shopee.com.br/...&#10;https://mercadolivre.com/sec/...&#10;https://www.magazinevoce.com.br/..."
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-400"></textarea>
+        </div>
+        <div class="lg:col-span-3 flex flex-col justify-between gap-2">
+          <button id="btnProcessarLote" onclick="processarLote()"
+            class="w-full flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-3 px-4 rounded-xl text-sm transition">
+            🚀 Processar Lista
+          </button>
+          <button onclick="limparLote()"
+            class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 px-4 rounded-xl text-xs">
+            Limpar Lista
+          </button>
+        </div>
+      </div>
+
+      <div id="gridLote" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 pt-2"></div>
     </div>
 
   </div>
@@ -108,8 +161,8 @@
     let imgProduto = null;
     let cupomAtivo = false;
     let lojaAtual = 'Oferta';
+    let itensLote = [];
 
-    // Carrega moldura padrão (com recorte automático do quadro branco central)
     function carregarMoldura(src) {
       const tempImg = new Image();
       tempImg.crossOrigin = 'anonymous';
@@ -120,23 +173,24 @@
         const octx = off.getContext('2d');
         octx.drawImage(tempImg, 0, 0, 1080, 1080);
 
-        // Torna transparente o quadrado branco interno (preservando o galo e o logo nas bordas)
         const imgData = octx.getImageData(0, 0, 1080, 1080);
         const d = imgData.data;
         for (let y = 115; y < 940; y++) {
           for (let x = 105; x < 975; x++) {
-            // Preserva área superior esquerda (galo) e inferior (logotipo)
             if (x < 485 && y < 345) continue;
             if (x > 215 && x < 865 && y > 815) continue;
             const i = (y * 1080 + x) * 4;
             if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) {
-              d[i + 3] = 0; // Transparente
+              d[i + 3] = 0;
             }
           }
         }
         octx.putImageData(imgData, 0, 0);
         imgMoldura.src = off.toDataURL('image/png');
-        imgMoldura.onload = desenharArte;
+        imgMoldura.onload = () => {
+          desenharArte();
+          if (itensLote.length) renderizarGridLote();
+        };
       };
       tempImg.src = src;
     }
@@ -151,9 +205,8 @@
       reader.readAsDataURL(file);
     });
 
-    // Colar print com Ctrl+V
     window.addEventListener('paste', (e) => {
-      const item = [...e.clipboardData.items].find(i => i.type.startsWith('image/'));
+      const item = [...e.clipboardData.items].find((i) => i.type.startsWith('image/'));
       if (item) {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -174,13 +227,84 @@
       desenharArte();
     }
 
+    function renderizarNoCanvas(targetCtx, fotoImg, precoDe, precoPor, cupomTexto, zoom = 1, offsetY = -30) {
+      targetCtx.clearRect(0, 0, 1080, 1080);
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.fillRect(90, 90, 900, 900);
+
+      if (fotoImg) {
+        const maxArea = 620 * zoom;
+        const ratio = Math.min(maxArea / fotoImg.width, maxArea / fotoImg.height);
+        const w = fotoImg.width * ratio;
+        const h = fotoImg.height * ratio;
+        const x = (1080 - w) / 2;
+        const y = (960 - h) / 2 + offsetY;
+        targetCtx.drawImage(fotoImg, x, y, w, h);
+      }
+
+      if (imgMoldura.complete && imgMoldura.naturalWidth) {
+        targetCtx.drawImage(imgMoldura, 0, 0, 1080, 1080);
+      }
+
+      if (precoPor || cupomTexto) {
+        targetCtx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        targetCtx.beginPath();
+        targetCtx.roundRect(145, 675, 790, 135, 24);
+        targetCtx.fill();
+
+        targetCtx.textAlign = 'left';
+        if (precoDe) {
+          targetCtx.fillStyle = '#94a3b8';
+          targetCtx.font = 'bold 26px sans-serif';
+          targetCtx.fillText(`De R$ ${precoDe}`, 180, 720);
+        }
+        if (precoPor) {
+          targetCtx.fillStyle = '#facc15';
+          targetCtx.font = '900 54px sans-serif';
+          targetCtx.fillText(`R$ ${precoPor}`, 180, 782);
+        }
+
+        if (cupomTexto) {
+          targetCtx.fillStyle = '#ef4444';
+          targetCtx.beginPath();
+          targetCtx.roundRect(575, 695, 330, 95, 18);
+          targetCtx.fill();
+
+          targetCtx.fillStyle = '#ffffff';
+          targetCtx.textAlign = 'center';
+          targetCtx.font = 'bold 20px sans-serif';
+          targetCtx.fillText('USE O CUPOM:', 740, 730);
+          targetCtx.font = '900 32px sans-serif';
+          targetCtx.fillText(cupomTexto, 740, 772);
+        }
+      }
+    }
+
+    function desenharArte() {
+      const precoDe = document.getElementById('inputPrecoDe').value.trim();
+      const precoPor = document.getElementById('inputPrecoPor').value.trim();
+      const cupom = cupomAtivo ? document.getElementById('inputCupom').value.trim().toUpperCase() : '';
+      const zoom = parseFloat(document.getElementById('rangeZoom').value);
+      const offsetY = parseFloat(document.getElementById('rangeY').value);
+      renderizarNoCanvas(ctx, imgProduto, precoDe, precoPor, cupom, zoom, offsetY);
+    }
+
+    function formatarLegenda(loja, titulo, precoDe, precoPor, cupom, link) {
+      let texto = `🔥 *ACHADINHO ${loja.toUpperCase()}!* 🔥\n\n`;
+      if (titulo) texto += `📦 *${titulo}*\n\n`;
+      if (precoDe) texto += `❌ ~De R$ ${precoDe}~\n`;
+      if (precoPor) texto += `✅ *Por apenas R$ ${precoPor}*\n`;
+      if (cupom) texto += `🎟️ Cupom: *${cupom}*\n`;
+      if (link) texto += `\n🛒 *Compre aqui:* ${link}`;
+      return texto;
+    }
+
     async function buscarProduto() {
       const url = document.getElementById('inputUrl').value.trim();
       if (!url) return;
       const status = document.getElementById('statusMsg');
       const btn = document.getElementById('btnBuscar');
-
-      status.textContent = 'Buscando dados no servidor...';
+      status.textContent = 'Buscando dados...';
       btn.disabled = true;
 
       try {
@@ -193,9 +317,10 @@
 
         if (data.sucesso) {
           lojaAtual = data.loja;
-          if (data.titulo) document.getElementById('inputTitulo').value = data.titulo;
-          if (data.precoOriginal) document.getElementById('inputPrecoDe').value = data.precoOriginal;
-          if (data.precoOferta) document.getElementById('inputPrecoPor').value = data.precoOferta;
+          document.getElementById('inputTitulo').value = data.titulo || '';
+          document.getElementById('inputPrecoDe').value = data.precoOriginal || '';
+          document.getElementById('inputPrecoPor').value = data.precoOferta || '';
+          document.getElementById('inputLinkAfiliado').value = data.linkAfiliado || url;
 
           if (data.imagemBase64) {
             imgProduto = new Image();
@@ -207,79 +332,169 @@
           }
           desenharArte();
         } else {
-          status.textContent = '❌ Não foi possível extrair automaticamente.';
+          status.textContent = '❌ Erro ao extrair dados.';
         }
       } catch (err) {
-        status.textContent = '❌ Erro de conexão com o servidor.';
+        status.textContent = '❌ Erro de conexão.';
       } finally {
         btn.disabled = false;
       }
     }
 
-    function desenharArte() {
-      ctx.clearRect(0, 0, 1080, 1080);
+    async function processarLote() {
+      const raw = document.getElementById('inputLoteUrls').value;
+      const urls = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith('http'));
+      if (urls.length === 0) return alert('Cole pelo menos 1 link válido.');
 
-      // 1. Fundo branco do quadro interno
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(90, 90, 900, 900);
+      const btn = document.getElementById('btnProcessarLote');
+      const status = document.getElementById('statusLote');
+      const grid = document.getElementById('gridLote');
 
-      // 2. Foto do Produto
-      if (imgProduto) {
-        const zoom = parseFloat(document.getElementById('rangeZoom').value);
-        const offsetY = parseFloat(document.getElementById('rangeY').value);
-        const maxArea = 620 * zoom;
-        const ratio = Math.min(maxArea / imgProduto.width, maxArea / imgProduto.height);
-        const w = imgProduto.width * ratio;
-        const h = imgProduto.height * ratio;
-        const x = (1080 - w) / 2;
-        const y = (960 - h) / 2 + offsetY;
-        ctx.drawImage(imgProduto, x, y, w, h);
-      }
+      btn.disabled = true;
+      status.textContent = `Processando ${urls.length} link(s)... aguarde...`;
+      grid.innerHTML = '';
+      itensLote = [];
 
-      // 3. Moldura do Mascote sobreposta
-      if (imgMoldura.complete && imgMoldura.naturalWidth) {
-        ctx.drawImage(imgMoldura, 0, 0, 1080, 1080);
-      }
+      try {
+        const resp = await fetch('/api/extrair-lote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ urls })
+        });
+        const data = await resp.json();
 
-      // 4. Faixa de Preço e Cupom na base do quadro branco
-      const precoDe = document.getElementById('inputPrecoDe').value.trim();
-      const precoPor = document.getElementById('inputPrecoPor').value.trim();
-      const cupom = document.getElementById('inputCupom').value.trim().toUpperCase();
-
-      if (precoPor || (cupomAtivo && cupom)) {
-        // Card de Preço
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-        ctx.beginPath();
-        ctx.roundRect(145, 675, 790, 135, 24);
-        ctx.fill();
-
-        ctx.textAlign = 'left';
-        if (precoDe) {
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = 'bold 26px sans-serif';
-          ctx.fillText(`De R$ ${precoDe}`, 180, 720);
+        if (data.sucesso && Array.isArray(data.itens)) {
+          itensLote = data.itens;
+          status.textContent = `✅ ${itensLote.filter((i) => i.sucesso).length} de ${urls.length} prontos!`;
+          renderizarGridLote();
+        } else {
+          status.textContent = '❌ Falha ao processar lote.';
         }
-        if (precoPor) {
-          ctx.fillStyle = '#facc15';
-          ctx.font = '900 54px sans-serif';
-          ctx.fillText(`R$ ${precoPor}`, 180, 782);
-        }
-
-        // Badge de Cupom
-        if (cupomAtivo && cupom) {
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.roundRect(575, 695, 330, 95, 18);
-          ctx.fill();
-
-          ctx.fillStyle = '#ffffff';
-          ctx.textAlign = 'center';
-          ctx.font = 'bold 20px sans-serif';
-          ctx.fillText('USE O CUPOM:', 740, 730);
-          ctx.font = '900 32px sans-serif';
-          ctx.fillText(cupom, 740, 772);
-        }
+      } catch (err) {
+        status.textContent = '❌ Erro de rede ao processar lote.';
+      } finally {
+        btn.disabled = false;
       }
+    }
+
+    function renderizarGridLote() {
+      const grid = document.getElementById('gridLote');
+      grid.innerHTML = '';
+
+      itensLote.forEach((item, idx) => {
+        if (!item.sucesso) {
+          grid.innerHTML += `
+            <div class="bg-slate-950 border border-red-900/50 rounded-xl p-4 text-xs text-red-400">
+              ❌ Falha no link: ${item.urlOriginal}
+            </div>`;
+          return;
+        }
+
+        const card = document.createElement('div');
+        card.className = 'bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3';
+        card.innerHTML = `
+          <div class="flex gap-3 items-start">
+            <canvas id="canvasLote_${idx}" width="1080" height="1080" class="w-28 h-28 rounded-lg bg-white shrink-0 border border-slate-700"></canvas>
+            <div class="min-w-0 flex-1 space-y-1">
+              <span class="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">${item.loja}</span>
+              <p class="text-xs font-bold text-slate-100 line-clamp-2">${item.titulo || 'Sem título'}</p>
+              <p class="text-sm font-black text-emerald-400">${item.precoOferta ? 'R$ ' + item.precoOferta : 'Sem preço'}</p>
+              <p class="text-[11px] text-slate-400 truncate">${item.linkAfiliado}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button onclick="copiarFotoLote(${idx})"
+              class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold py-2 rounded-lg text-xs">
+              🖼️ Copiar Foto
+            </button>
+            <button onclick="copiarTextoLote(${idx})"
+              class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg text-xs">
+              📋 Copiar Texto
+            </button>
+            <button onclick="carregarNoEditor(${idx})"
+              class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold py-2 rounded-lg text-xs">
+              ✏️ Editar
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+
+        const cItem = document.getElementById(`canvasLote_${idx}`);
+        const ctxItem = cItem.getContext('2d');
+        if (item.imagemBase64) {
+          const foto = new Image();
+          foto.onload = () => {
+            renderizarNoCanvas(ctxItem, foto, item.precoOriginal, item.precoOferta, '');
+          };
+          foto.src = item.imagemBase64;
+        } else {
+          renderizarNoCanvas(ctxItem, null, item.precoOriginal, item.precoOferta, '');
+        }
+      });
+    }
+
+    function copiarFotoLote(idx) {
+      const cItem = document.getElementById(`canvasLote_${idx}`);
+      if (cItem) copiarCanvasParaClipboard(cItem);
+    }
+
+    function copiarTextoLote(idx) {
+      const item = itensLote[idx];
+      if (!item) return;
+      const texto = formatarLegenda(
+        item.loja,
+        item.titulo,
+        item.precoOriginal,
+        item.precoOferta,
+        '',
+        item.linkAfiliado
+      );
+      copiarTextoSimples(texto, 'Descrição, valor e link copiados!');
+    }
+
+    function carregarNoEditor(idx) {
+      const item = itensLote[idx];
+      if (!item) return;
+      lojaAtual = item.loja;
+      document.getElementById('inputUrl').value = item.urlOriginal;
+      document.getElementById('inputLinkAfiliado').value = item.linkAfiliado;
+      document.getElementById('inputTitulo').value = item.titulo;
+      document.getElementById('inputPrecoDe').value = item.precoOriginal;
+      document.getElementById('inputPrecoPor').value = item.precoOferta;
+
+      if (item.imagemBase64) {
+        imgProduto = new Image();
+        imgProduto.onload = desenharArte;
+        imgProduto.src = item.imagemBase64;
+      }
+      desenharArte();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function limparLote() {
+      document.getElementById('inputLoteUrls').value = '';
+      document.getElementById('gridLote').innerHTML = '';
+      document.getElementById('statusLote').textContent = '';
+      itensLote = [];
+    }
+
+    async function copiarCanvasParaClipboard(targetCanvas) {
+      try {
+        const blob = await new Promise((resolve) => targetCanvas.toBlob(resolve, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        alert('Foto montada copiada! Agora é só dar Ctrl+V no WhatsApp ou Telegram.');
+      } catch (err) {
+        const link = document.createElement('a');
+        link.download = `achadinho-${Date.now()}.png`;
+        link.href = targetCanvas.toDataURL('image/png');
+        link.click();
+      }
+    }
+
+    function copiarTextoSimples(texto, msg) {
+      if (!texto) return;
+      navigator.clipboard.writeText(texto);
+      alert(msg);
     }
 
     function baixarPng() {
@@ -293,18 +508,12 @@
       const titulo = document.getElementById('inputTitulo').value.trim();
       const precoDe = document.getElementById('inputPrecoDe').value.trim();
       const precoPor = document.getElementById('inputPrecoPor').value.trim();
-      const cupom = document.getElementById('inputCupom').value.trim().toUpperCase();
-      const url = document.getElementById('inputUrl').value.trim();
-
-      let texto = `🔥 *ACHADINHO ${lojaAtual.toUpperCase()}!* 🔥\n\n`;
-      if (titulo) texto += `📦 *${titulo}*\n\n`;
-      if (precoDe) texto += `❌ ~De R$ ${precoDe}~\n`;
-      if (precoPor) texto += `✅ *Por apenas R$ ${precoPor}*\n`;
-      if (cupomAtivo && cupom) texto += `🎟️ Cupom: *${cupom}*\n`;
-      if (url) texto += `\n🛒 *Compre aqui:* ${url}`;
-
-      navigator.clipboard.writeText(texto);
-      alert('Legenda copiada para colar no Telegram ou WhatsApp!');
+      const cupom = cupomAtivo ? document.getElementById('inputCupom').value.trim().toUpperCase() : '';
+      const link =
+        document.getElementById('inputLinkAfiliado').value.trim() ||
+        document.getElementById('inputUrl').value.trim();
+      const texto = formatarLegenda(lojaAtual, titulo, precoDe, precoPor, cupom, link);
+      copiarTextoSimples(texto, 'Legenda completa copiada!');
     }
   </script>
 </body>
