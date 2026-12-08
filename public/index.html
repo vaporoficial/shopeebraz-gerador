@@ -171,16 +171,24 @@
         off.width = 1080;
         off.height = 1080;
         const octx = off.getContext('2d');
+        // Desenha a moldura escalada de forma nítida
+        octx.imageSmoothingEnabled = true;
+        octx.imageSmoothingQuality = 'high';
         octx.drawImage(tempImg, 0, 0, 1080, 1080);
 
         const imgData = octx.getImageData(0, 0, 1080, 1080);
         const d = imgData.data;
-        for (let y = 115; y < 940; y++) {
-          for (let x = 105; x < 975; x++) {
-            if (x < 485 && y < 345) continue;
-            if (x > 215 && x < 865 && y > 815) continue;
+        // Remove o branco da "janela" do produto para a foto aparecer por baixo.
+        // NÃO protege mais o retângulo do frango: o branco em volta do frango
+        // também fica transparente; só os pixels coloridos do personagem permanecem.
+        // Preserva apenas a faixa inferior (banner/texto da moldura).
+        for (let y = 80; y < 960; y++) {
+          for (let x = 70; x < 1010; x++) {
+            // Faixa inferior da moldura (textos / elementos fixos)
+            if (x > 180 && x < 900 && y > 820) continue;
             const i = (y * 1080 + x) * 4;
-            if (d[i] > 240 && d[i + 1] > 240 && d[i + 2] > 240) {
+            // Branco / quase branco -> transparente
+            if (d[i] > 235 && d[i + 1] > 235 && d[i + 2] > 235) {
               d[i + 3] = 0;
             }
           }
@@ -229,16 +237,20 @@
 
     function renderizarNoCanvas(targetCtx, fotoImg, precoDe, precoPor, cupomTexto, zoom = 1, offsetY = -30) {
       targetCtx.clearRect(0, 0, 1080, 1080);
+      // Fundo branco só na área da janela do produto
       targetCtx.fillStyle = '#ffffff';
-      targetCtx.fillRect(90, 90, 900, 900);
+      targetCtx.fillRect(100, 100, 880, 720);
 
-      if (fotoImg) {
-        const maxArea = 620 * zoom;
-        const ratio = Math.min(maxArea / fotoImg.width, maxArea / fotoImg.height);
-        const w = fotoImg.width * ratio;
-        const h = fotoImg.height * ratio;
+      if (fotoImg && fotoImg.naturalWidth) {
+        // Área útil da janela (evita que a foto invada o frango e a faixa de preço)
+        const maxW = 640 * zoom;
+        const maxH = 580 * zoom;
+        const ratio = Math.min(maxW / fotoImg.naturalWidth, maxH / fotoImg.naturalHeight);
+        const w = fotoImg.naturalWidth * ratio;
+        const h = fotoImg.naturalHeight * ratio;
+        // Centraliza na janela (um pouco abaixo do topo para não colidir com o frango)
         const x = (1080 - w) / 2;
-        const y = (960 - h) / 2 + offsetY;
+        const y = 130 + (620 - h) / 2 + offsetY;
         targetCtx.drawImage(fotoImg, x, y, w, h);
       }
 
