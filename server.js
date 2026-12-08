@@ -63,10 +63,31 @@ function extrairOriginLinkShopee(url) {
       u.searchParams.get('redir') ||
       '';
     if (origin) {
-      return decodeURIComponent(origin);
+      return decodificarSeguro(origin);
     }
   } catch (_) {}
   return null;
+}
+
+// Aceita URL colada isoladamente ou dentro de texto, inclusive links com espaços/aspas ao redor.
+function normalizarUrlEntrada(valor) {
+  let texto = String(valor || '').trim();
+  const encontrada = texto.match(/https?:\/\/[^\s<>"']+/i);
+  if (encontrada) texto = encontrada[0];
+  texto = texto.replace(/[),.;\]}]+$/, '');
+  if (!/^https?:\/\//i.test(texto)) texto = `https://${texto}`;
+  const parsed = new URL(texto);
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Protocolo de URL inválido.');
+  return parsed.href;
+}
+
+function decodificarSeguro(valor) {
+  let atual = String(valor || '').replace(/\\u0026/gi, '&').replace(/&amp;/gi, '&');
+  for (let i = 0; i < 3; i++) {
+    try { const proximo = decodeURIComponent(atual); if (proximo === atual) break; atual = proximo; }
+    catch (_) { break; }
+  }
+  return atual;
 }
 
 // Segue redirects manualmente para sempre obter a URL final real
@@ -123,43 +144,51 @@ async function seguirRedirects(startUrl, maxHops = 10) {
 
 // Resolve redirecionamentos de links curtos (inclui s.shopee.com.br / shp.ee)
 async function resolverUrlFinal(url) {
-  // 1) Se já vier origin_link na própria URL (link de afiliado), usa direto
-  const originFromQuery = extrairOriginLinkShopee(url);
-  if (originFromQuery && /shopee\.com\.br|shopee\.br/i.test(originFromQuery)) {
-    return seguirRedirects(originFromQuery);
-  }
-
-  // 2) Segue redirects (s.shopee.com.br → opaanlp/shop/item ou produto)
-  let { finalUrl, html } = await seguirRedirects(url);
-
-  // 3) Se ainda for encurtador, tenta achar origin no HTML
-  if (/s\.shopee\.com\.br|shp\.ee|an_redir/i.test(finalUrl) && html) {
-    const m =
-      html.match(/origin_link=([^&"']+)/i) ||
-      html.match(/"originUrl"\s*:\s*"([^"]+)"/i) ||
-      html.match(/window\.location\s*=\s*["']([^"']+)["']/i);
-    if (m) {
-      const decoded = decodeURIComponent(m[1].replace(/\\u0026/g, '&'));
-      if (/shopee\.com\.br/i.test(decoded)) {
-        return seguirRedirects(decoded);
-      }
-    }
-  }
-
-  // 4) Se caiu em opaanlp ou product, busca HTML completo da página do produto
-  if (/opaanlp\/\d+\/\d+|product\/\d+\/\d+|i\.\d+\.\d+/i.test(finalUrl) && !html) {
+  let entrada = normalizarUrlEntrada(url);
+  // Alguns afiliados encapsulam o destino em parâmetros com diferentes nomes.
+  const visitados = new Set();
+  let atual = entrada;
+  let html = '';
+  for (let etapa = 0; etapa < 4; etapa++) {
+    if (visitados.has(atual)) break;
+    visitados.add(atual);
+    let encapsulado = null;
     try {
-      const resp = await axios.get(finalUrl, {
-        headers: HEADERS_NAVEGADOR,
-        maxRedirects: 5,
-        timeout: 12000
-      });
-      html = typeof resp.data === 'string' ? resp.data : '';
-      finalUrl = resp.request?.res?.responseUrl || finalUrl;
+      const u = new URL(atual);
+      for (const chave of ['origin_link', 'originLink', 'url', 'u', 'target', 'redirect', 'redir', 'dest', 'destination', 'to']) {
+        const valor = u.searchParams.get(chave);
+        if (valor && /^https?:\/\//i.test(decodificarSeguro(valor))) {
+          encapsulado = normalizarUrlEntrada(decodificarSeguro(valor));
+          break;
+        }
+      }
+    } catch (_) {}
+    if (encapsulado && !visitados.has(encapsulado)) { atual = encapsulado; continue; }
+
+    const resultado = await seguirRedirects(atual, 12);
+    atual = resultado.finalUrl || atual;
+    html = resultado.html || html;
+    // Busca URLs de destino dentro da página de redirecionamento.
+    if (/s\.shopee|shp\.ee|an_redir|mglu\.io|magazinevoce|mercadolivre|mercadolibre/i.test(atual) && html) {
+      const candidatos = [
+        html.match(/(?:origin_link|originUrl|redirect_url|target_url)["'=:\s]+([^"'<>\s]+)/i)?.[1],
+        html.match(/window\.location(?:\.href)?\s*=\s*["']([^"']+)/i)?.[1],
+        html.match(/(?:href|url)\s*[:=]\s*["'](https?:\\?\/\\?\/[^"']+)/i)?.[1]
+      ].filter(Boolean);
+      const destino = candidatos.map(decodificarSeguro).find(v => /^https?:\/\//i.test(v));
+      if (destino) { try { atual = normalizarUrlEntrada(destino); continue; } catch (_) {} }
+    }
+    break;
+  }
+  // Faz uma última leitura do HTML de destino se o redirect não trouxe conteúdo.
+  if (!html || html.length < 100) {
+    try {
+      const resp = await axios.get(atual, { headers: HEADERS_NAVEGADOR, maxRedirects: 10, timeout: 16000, validateStatus: s => s >= 200 && s < 400 });
+      html = typeof resp.data === 'string' ? resp.data : html;
+      atual = resp.request?.res?.responseUrl || resp.request?.responseURL || atual;
     } catch (_) {}
   }
-
-  return { finalUrl, html };
+  return { finalUrl: atual, html };
 }
 
 // 1. Extração Mercado Livre (item clássico MLB-123 e catálogo /p/MLB123)
@@ -172,10 +201,10 @@ async function extrairMercadoLivre(url, html = '') {
   };
 
   // Aceita /p/MLB34162507, /MLB-123456, MLB123456 etc.
+  const textoML = `${url || ''} ${decodificarSeguro(html || '').slice(0, 300000)}`;
   const matchId =
-    url.match(/\/p\/(MLB-?\d+)/i) ||
-    url.match(/\b(MLB-?\d{6,})\b/i) ||
-    (html && html.match(/\b(MLB-?\d{6,})\b/i));
+    textoML.match(/\/p\/(MLB-?\d+)/i) ||
+    textoML.match(/\b(MLB-?\d{6,})\b/i);
 
   if (!matchId) return null;
 
@@ -204,7 +233,7 @@ async function extrairMercadoLivre(url, html = '') {
   };
 
   // 1) Página de catálogo /p/MLB... → products API
-  if (/\/p\/MLB/i.test(url) || true) {
+  if (/\/p\/MLB/i.test(url)) {
     try {
       const { data: prod } = await axios.get(
         `https://api.mercadolibre.com/products/${mlbId}`,
@@ -377,50 +406,28 @@ async function chamarShopeeGraphQL(query) {
 
 // Extrai shopId + itemId de qualquer URL / HTML da Shopee
 function extrairIdsShopee(finalUrl, html = '') {
-  const candidatos = [finalUrl || '', (html || '').slice(0, 120000)];
-  // Ordem importa: formatos mais específicos primeiro
-  // opaanlp/SHOP/ITEM é o destino típico de s.shopee.com.br
+  const texto = `${finalUrl || ''}\n${decodificarSeguro(html || '').slice(0, 500000)}`;
   const patterns = [
     /opaanlp\/(\d+)\/(\d+)/i,
     /i\.(\d+)\.(\d+)/i,
     /product\/(\d+)\/(\d+)/i,
     /-i\.(\d+)\.(\d+)/i,
-    /\/(\d{6,})\/(\d{6,})(?:\?|$)/,
-    /shopid[=:](\d+).*?itemid[=:](\d+)/i,
-    /"shopid"\s*:\s*(\d+)[\s\S]{0,80}?"itemid"\s*:\s*(\d+)/i,
-    /"itemid"\s*:\s*(\d+)[\s\S]{0,80}?"shopid"\s*:\s*(\d+)/i
+    /(?:shopid|shop_id)["'=:\s]+(\d+)[\s\S]{0,160}?(?:itemid|item_id)["'=:\s]+(\d+)/i,
+    /(?:itemid|item_id)["'=:\s]+(\d+)[\s\S]{0,160}?(?:shopid|shop_id)["'=:\s]+(\d+)/i,
+    /\/(\d{5,})\/(\d{5,})(?:[/?#]|$)/i
   ];
-
-  for (const texto of candidatos) {
-    if (!texto) continue;
-    for (const re of patterns) {
-      const m = texto.match(re);
-      if (m) {
-        let shop = m[1];
-        let item = m[2];
-        // Pattern itemid/shopid invertido
-        if (/itemid/i.test(re.source) && /shopid/i.test(re.source) && re.source.indexOf('itemid') < re.source.indexOf('shopid')) {
-          // já está item, shop no pattern "itemid"...shopid — não usado nos atuais
-        }
-        // Se o "shop" parece item (muito longo) e item parece shop, mantém ordem padrão shop.item
-        const itemIdLimpo = String(item).replace(/\D/g, '');
-        const shopIdLimpo = String(shop).replace(/\D/g, '');
-        if (itemIdLimpo.length >= 5) {
-          return { shopId: shopIdLimpo, itemId: itemIdLimpo };
-        }
-      }
+  for (const re of patterns) {
+    const m = texto.match(re);
+    if (!m) continue;
+    let primeiro = String(m[1]);
+    let segundo = String(m[2]);
+    if (/itemid|item_id/i.test(re.source) && re.source.indexOf('itemid') < re.source.indexOf('shopid')) {
+      [primeiro, segundo] = [segundo, primeiro];
     }
+    if (primeiro.length >= 5 && segundo.length >= 5) return { shopId: primeiro, itemId: segundo };
   }
-
-  // Último recurso: itemId isolado
-  const itemOnly =
-    (html && html.match(/"item_id"\s*:\s*(\d{5,})/i)) ||
-    (html && html.match(/"itemid"\s*:\s*(\d{5,})/i)) ||
-    (finalUrl && finalUrl.match(/[?&]itemid=(\d{5,})/i));
-  if (itemOnly) {
-    return { shopId: '', itemId: itemOnly[1] };
-  }
-  return { shopId: '', itemId: '' };
+  const itemOnly = texto.match(/(?:"item_id"|"itemid"|[?&]itemid=)["'=:\s]+?(\d{5,})/i);
+  return itemOnly ? { shopId: '', itemId: itemOnly[1] } : { shopId: '', itemId: '' };
 }
 
 // 2. Extração Shopee + Conversão para Link Curto de Afiliado
@@ -550,28 +557,36 @@ async function extrairMagalu(url, html) {
   const $ = cheerio.load(html);
   let titulo =
     $('meta[property="og:title"]').attr('content') ||
+    $('meta[name="twitter:title"]').attr('content') ||
     $('h1').first().text().trim() ||
     '';
-  let imagemUrl = $('meta[property="og:image"]').attr('content') || '';
+  let imagemUrl = $('meta[property="og:image"]').attr('content') || $('meta[name="twitter:image"]').attr('content') || '';
   let precoOferta = '';
   let precoOriginal = '';
 
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
       const json = JSON.parse($(el).html());
-      const prod = Array.isArray(json)
-        ? json.find((i) => i['@type'] === 'Product')
-        : json['@type'] === 'Product'
-        ? json
-        : null;
+      const nodes = [];
+      const visitar = (node) => {
+        if (!node) return;
+        if (Array.isArray(node)) return node.forEach(visitar);
+        if (typeof node !== 'object') return;
+        const tipo = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+        if (tipo.some(t => String(t).toLowerCase() === 'product')) nodes.push(node);
+        if (node['@graph']) visitar(node['@graph']);
+        if (node.itemListElement) visitar(node.itemListElement);
+      };
+      visitar(json);
+      const prod = nodes[0];
       if (prod) {
         if (prod.name) titulo = prod.name;
-        if (prod.image)
-          imagemUrl = Array.isArray(prod.image) ? prod.image[0] : prod.image;
+        if (prod.image) imagemUrl = Array.isArray(prod.image) ? (typeof prod.image[0] === 'string' ? prod.image[0] : prod.image[0]?.url) : (typeof prod.image === 'string' ? prod.image : prod.image.url);
         const offer = Array.isArray(prod.offers) ? prod.offers[0] : prod.offers;
-        if (offer?.price) {
-          precoOferta = Number(offer.price).toFixed(2).replace('.', ',');
-        }
+        const preco = offer?.price || offer?.lowPrice;
+        if (preco) precoOferta = Number(preco).toFixed(2).replace('.', ',');
+        const precoAntigo = offer?.highPrice;
+        if (precoAntigo) precoOriginal = Number(precoAntigo).toFixed(2).replace('.', ',');
       }
     } catch (_) {}
   });
@@ -588,31 +603,17 @@ async function extrairMagalu(url, html) {
 
 // Processa um único link
 async function processarLinkUnico(url) {
-  const urlEntrada = String(url).trim();
+  const urlEntrada = normalizarUrlEntrada(url);
   let { finalUrl, html } = await resolverUrlFinal(urlEntrada);
   finalUrl = finalUrl || urlEntrada;
   const urlLower = finalUrl.toLowerCase();
   const entradaLower = urlEntrada.toLowerCase();
 
   let dados = null;
-  const isShopee =
-    urlLower.includes('shopee') ||
-    entradaLower.includes('shopee') ||
-    entradaLower.includes('s.shopee') ||
-    entradaLower.includes('shp.ee') ||
-    entradaLower.includes('an_redir');
-  const isML =
-    urlLower.includes('mercadolivre') ||
-    urlLower.includes('mercadolibre') ||
-    entradaLower.includes('mercadolivre') ||
-    entradaLower.includes('mercadolibre') ||
-    /\/p\/MLB/i.test(urlEntrada) ||
-    /\bMLB-?\d{6,}\b/i.test(urlEntrada);
-  const isMagalu =
-    urlLower.includes('magalu') ||
-    urlLower.includes('magazine') ||
-    entradaLower.includes('magalu') ||
-    entradaLower.includes('magazine');
+  const textoUrls = `${urlLower} ${entradaLower}`;
+  const isShopee = /shopee|shp\.ee|s\.shopee|an_redir|opaanlp/i.test(textoUrls);
+  const isML = /mercadolivre|mercadolibre|meli\.la|mercadolivre\.com|\/p\/MLB|\bMLB-?\d{6,}\b/i.test(textoUrls);
+  const isMagalu = /magalu|magazine|magazineluiza|mglu\.io|magazinevoce/i.test(textoUrls);
 
   // Garante HTML da página quando ainda estiver vazio (ex.: link direto de produto)
   if (!html && (isML || isMagalu || isShopee)) {
@@ -670,7 +671,7 @@ async function processarLinkUnico(url) {
 // Rota individual
 app.post('/api/extrair', async (req, res) => {
   const { url } = req.body;
-  if (!url) return res.status(400).json({ erro: 'Envie uma URL válida.' });
+  if (!url || !String(url).trim()) return res.status(400).json({ erro: 'Envie uma URL válida.' });
 
   try {
     const resultado = await processarLinkUnico(url);
@@ -691,7 +692,7 @@ app.post('/api/extrair-lote', async (req, res) => {
 
   const listaLimpa = urls
     .map((u) => String(u).trim())
-    .filter((u) => u.startsWith('http'))
+    .filter((u) => /https?:\/\//i.test(u))
     .slice(0, 20);
 
   const resultados = [];
