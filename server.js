@@ -20,14 +20,31 @@ const HEADERS_NAVEGADOR = {
 async function baixarImagemBase64(imageUrl) {
   if (!imageUrl) return null;
   try {
-    const cleanUrl = imageUrl.startsWith('//') ? 'https:' + imageUrl : imageUrl;
+    let cleanUrl = String(imageUrl).trim();
+    if (cleanUrl.startsWith('//')) cleanUrl = 'https:' + cleanUrl;
+    // Preferência por versão maior quando a Shopee manda thumbnail pequena
+    cleanUrl = cleanUrl
+      .replace(/_tn\./i, '.')
+      .replace(/_tn_/i, '_')
+      .replace(/@resize_w\d+/i, '')
+      .replace(/\?.*$/, (q) => (q.includes('x-oss') ? q : ''));
+
     const response = await axios.get(cleanUrl, {
       responseType: 'arraybuffer',
-      headers: HEADERS_NAVEGADOR,
-      timeout: 10000
+      headers: {
+        ...HEADERS_NAVEGADOR,
+        Referer: 'https://shopee.com.br/',
+        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+      },
+      timeout: 12000,
+      maxRedirects: 5
     });
     const contentType = response.headers['content-type'] || 'image/jpeg';
-    const base64 = Buffer.from(response.data, 'binary').toString('base64');
+    if (!String(contentType).startsWith('image/')) {
+      console.error('URL não retornou imagem:', cleanUrl, contentType);
+      return null;
+    }
+    const base64 = Buffer.from(response.data).toString('base64');
     return `data:${contentType};base64,${base64}`;
   } catch (err) {
     console.error('Erro ao baixar imagem:', err.message);
@@ -35,21 +52,108 @@ async function baixarImagemBase64(imageUrl) {
   }
 }
 
-// Resolve redirecionamentos de links curtos
+// Extrai origin_link de URLs de afiliado Shopee (s.shopee.com.br / an_redir / shp.ee)
+function extrairOriginLinkShopee(url) {
+  try {
+    const u = new URL(url);
+    const origin =
+      u.searchParams.get('origin_link') ||
+      u.searchParams.get('originLink') ||
+      u.searchParams.get('url') ||
+      u.searchParams.get('redir') ||
+      '';
+    if (origin) {
+      return decodeURIComponent(origin);
+    }
+  } catch (_) {}
+  return null;
+}
+
+// Resolve redirecionamentos de links curtos (inclui s.shopee.com.br / shp.ee)
 async function resolverUrlFinal(url) {
+  // 1) Se já vier origin_link na própria URL (link de afiliado), usa direto
+  const originFromQuery = extrairOriginLinkShopee(url);
+  if (originFromQuery && /shopee\.com\.br|shopee\.br/i.test(originFromQuery)) {
+    try {
+      const resp = await axios.get(originFromQuery, {
+        headers: HEADERS_NAVEGADOR,
+        maxRedirects: 8,
+        timeout: 12000,
+        validateStatus: (s) => s >= 200 && s < 400
+      });
+      return {
+        finalUrl: resp.request?.res?.responseUrl || originFromQuery,
+        html: typeof resp.data === 'string' ? resp.data : ''
+      };
+    } catch (err) {
+      return {
+        finalUrl: originFromQuery,
+        html: typeof err.response?.data === 'string' ? err.response.data : ''
+      };
+    }
+  }
+
+  // 2) Segue redirects normais
   try {
     const resp = await axios.get(url, {
       headers: HEADERS_NAVEGADOR,
-      maxRedirects: 10,
-      timeout: 10000
+      maxRedirects: 12,
+      timeout: 12000,
+      validateStatus: (s) => s >= 200 && s < 400
     });
-    return {
-      finalUrl: resp.request?.res?.responseUrl || url,
-      html: typeof resp.data === 'string' ? resp.data : ''
-    };
+    let finalUrl = resp.request?.res?.responseUrl || url;
+    let html = typeof resp.data === 'string' ? resp.data : '';
+
+    // Se ainda for página intermediária de afiliado, tenta origin_link no HTML/URL
+    const originAgain = extrairOriginLinkShopee(finalUrl);
+    if (originAgain && /shopee\.com\.br/i.test(originAgain)) {
+      try {
+        const resp2 = await axios.get(originAgain, {
+          headers: HEADERS_NAVEGADOR,
+          maxRedirects: 8,
+          timeout: 12000
+        });
+        finalUrl = resp2.request?.res?.responseUrl || originAgain;
+        html = typeof resp2.data === 'string' ? resp2.data : html;
+      } catch (_) {
+        finalUrl = originAgain;
+      }
+    }
+
+    // Fallback: procura origin_link no HTML da página intermediária
+    if ((!finalUrl || /s\.shopee\.com\.br|shp\.ee|an_redir/i.test(finalUrl)) && html) {
+      const m =
+        html.match(/origin_link=([^&"']+)/i) ||
+        html.match(/"originUrl"\s*:\s*"([^"]+)"/i) ||
+        html.match(/window\.location\s*=\s*["']([^"']+)["']/i);
+      if (m) {
+        const decoded = decodeURIComponent(m[1].replace(/\\u0026/g, '&'));
+        if (/shopee\.com\.br/i.test(decoded)) {
+          try {
+            const resp3 = await axios.get(decoded, {
+              headers: HEADERS_NAVEGADOR,
+              maxRedirects: 8,
+              timeout: 12000
+            });
+            finalUrl = resp3.request?.res?.responseUrl || decoded;
+            html = typeof resp3.data === 'string' ? resp3.data : html;
+          } catch (_) {
+            finalUrl = decoded;
+          }
+        }
+      }
+    }
+
+    return { finalUrl, html };
   } catch (err) {
-    const redirectUrl = err.response?.headers?.location || url;
-    return { finalUrl: redirectUrl, html: '' };
+    const redirectUrl =
+      err.response?.headers?.location ||
+      extrairOriginLinkShopee(url) ||
+      url;
+    return {
+      finalUrl: redirectUrl,
+      html: typeof err.response?.data === 'string' ? err.response.data : ''
+    };
   }
 }
 
@@ -104,14 +208,52 @@ async function chamarShopeeGraphQL(query) {
   return resp.data;
 }
 
+// Extrai shopId + itemId de qualquer URL / HTML da Shopee
+function extrairIdsShopee(finalUrl, html = '') {
+  const candidatos = [finalUrl, html.slice(0, 80000)];
+  const patterns = [
+    /i\.(\d+)\.(\d+)/i,
+    /product\/(\d+)\/(\d+)/i,
+    /-i\.(\d+)\.(\d+)/i,
+    /shopid[=:](\d+).*?itemid[=:](\d+)/i,
+    /"shopid"\s*:\s*(\d+).*?"itemid"\s*:\s*(\d+)/i,
+    /"itemid"\s*:\s*(\d+).*?"shopid"\s*:\s*(\d+)/i
+  ];
+
+  for (const texto of candidatos) {
+    if (!texto) continue;
+    for (const re of patterns) {
+      const m = texto.match(re);
+      if (m) {
+        // Alguns patterns trocam a ordem; itemId costuma ser o segundo grupo longo
+        let shop = m[1];
+        let item = m[2];
+        // Se o segundo grupo for menor e o primeiro parecer item, troca
+        if (String(item).length < 5 && String(shop).length >= 5) {
+          [shop, item] = [item, shop];
+        }
+        const itemIdLimpo = String(item).replace(/\D/g, '');
+        const shopIdLimpo = String(shop).replace(/\D/g, '');
+        if (itemIdLimpo.length >= 5) {
+          return { shopId: shopIdLimpo, itemId: itemIdLimpo };
+        }
+      }
+    }
+  }
+
+  // Último recurso: itemId isolado em meta / JSON
+  const itemOnly =
+    (html && html.match(/"itemid"\s*:\s*(\d{5,})/i)) ||
+    (finalUrl && finalUrl.match(/[?&]itemid=(\d{5,})/i));
+  if (itemOnly) {
+    return { shopId: '', itemId: itemOnly[1] };
+  }
+  return { shopId: '', itemId: '' };
+}
+
 // 2. Extração Shopee + Conversão para Link Curto de Afiliado
 async function extrairShopee(finalUrl, html) {
-  const matchIds =
-    finalUrl.match(/i\.(\d+)\.(\d+)/) ||
-    finalUrl.match(/product\/(\d+)\/(\d+)/) ||
-    finalUrl.match(/-i\.(\d+)\.(\d+)/);
-
-  const itemIdLimpo = matchIds ? String(matchIds[2]).replace(/\D/g, '') : '';
+  const { itemId: itemIdLimpo, shopId } = extrairIdsShopee(finalUrl, html);
 
   let titulo = '';
   let precoOriginal = '';
@@ -140,10 +282,17 @@ async function extrairShopee(finalUrl, html) {
     }
   }
 
-  // Gera link curto oficial de afiliado
+  // Gera link curto oficial de afiliado (mesmo se o link de entrada já for curto)
   try {
-    const urlLimpa = finalUrl.split('?')[0];
-    const queryShort = `mutation { generateShortLink(input: { originUrl: "${urlLimpa}", subIds: ["shopeebraz"] }) { shortLink } }`;
+    // Prefere URL limpa do produto (sem query de tracking)
+    let urlParaConverter = finalUrl.split('?')[0];
+    if (shopId && itemIdLimpo) {
+      urlParaConverter = `https://shopee.com.br/product/${shopId}/${itemIdLimpo}`;
+    } else if (itemIdLimpo && /i\.\d+\.\d+/i.test(finalUrl)) {
+      urlParaConverter = finalUrl.split('?')[0];
+    }
+    // Só chama a API se houver credenciais; senão mantém o que já tiver
+    const queryShort = `mutation { generateShortLink(input: { originUrl: "${urlParaConverter}", subIds: ["shopeebraz"] }) { shortLink } }`;
     const dataShort = await chamarShopeeGraphQL(queryShort);
     const shortLink = dataShort?.data?.generateShortLink?.shortLink;
     if (shortLink) {
@@ -153,23 +302,65 @@ async function extrairShopee(finalUrl, html) {
     console.error('Erro generateShortLink:', err.response?.data || err.message);
   }
 
-  // Fallback HTML caso não venha tudo da API
-  if (!titulo || !imagemUrl) {
-    const $ = cheerio.load(html);
+  // Fallback HTML caso a API não retorne título/imagem/preço
+  // (comum quando o link já é curto e as credenciais GraphQL não estão configuradas)
+  if (!titulo || !imagemUrl || !precoOferta) {
+    const $ = cheerio.load(html || '');
     if (!titulo) {
       titulo =
         $('meta[property="og:title"]')
           .attr('content')
-          ?.replace(/\s*\|\s*Shopee Brasil.*/i, '') || '';
+          ?.replace(/\s*\|\s*Shopee Brasil.*/i, '')
+          ?.replace(/\s*-\s*Shopee.*/i, '')
+          ?.trim() ||
+        $('meta[name="twitter:title"]').attr('content') ||
+        $('title').text().replace(/\s*\|\s*Shopee.*/i, '').trim() ||
+        '';
     }
     if (!imagemUrl) {
-      imagemUrl = $('meta[property="og:image"]').attr('content') || '';
+      imagemUrl =
+        $('meta[property="og:image"]').attr('content') ||
+        $('meta[name="twitter:image"]').attr('content') ||
+        $('meta[itemprop="image"]').attr('content') ||
+        '';
+      // Algumas páginas usam // ou http
+      if (imagemUrl.startsWith('//')) imagemUrl = 'https:' + imagemUrl;
     }
     if (!precoOferta) {
-      const desc = $('meta[property="og:description"]').attr('content') || '';
-      const precoMatch = desc.match(/R\$\s*([\d.,]+)/);
-      if (precoMatch) precoOferta = precoMatch[1];
+      const desc =
+        $('meta[property="og:description"]').attr('content') ||
+        $('meta[name="description"]').attr('content') ||
+        '';
+      const precoMatch =
+        desc.match(/R\$\s*([\d.,]+)/) ||
+        html.match(/"price"\s*:\s*([\d.]+)/i) ||
+        html.match(/"price_min"\s*:\s*([\d.]+)/i);
+      if (precoMatch) {
+        const raw = precoMatch[1].replace(',', '.');
+        const num = Number(raw);
+        if (!Number.isNaN(num) && num > 0) {
+          precoOferta = num.toFixed(2).replace('.', ',');
+        } else {
+          precoOferta = precoMatch[1];
+        }
+      }
     }
+    if (!precoOriginal) {
+      const m =
+        html.match(/"price_max"\s*:\s*([\d.]+)/i) ||
+        html.match(/"price_before_discount"\s*:\s*([\d.]+)/i);
+      if (m) {
+        const num = Number(m[1]);
+        if (!Number.isNaN(num) && num > 0) {
+          precoOriginal = num.toFixed(2).replace('.', ',');
+        }
+      }
+    }
+  }
+
+  // Se ainda não tiver link afiliado, devolve a URL final limpa
+  if (!linkAfiliado) {
+    linkAfiliado = finalUrl;
   }
 
   return {
@@ -225,40 +416,54 @@ async function extrairMagalu(url, html) {
 
 // Processa um único link
 async function processarLinkUnico(url) {
-  const { finalUrl, html } = await resolverUrlFinal(url);
-  const urlLower = finalUrl.toLowerCase();
+  const urlEntrada = String(url).trim();
+  const { finalUrl, html } = await resolverUrlFinal(urlEntrada);
+  const urlLower = (finalUrl || urlEntrada).toLowerCase();
+  const entradaLower = urlEntrada.toLowerCase();
 
   let dados = null;
+  const isShopee =
+    urlLower.includes('shopee') ||
+    entradaLower.includes('shopee') ||
+    entradaLower.includes('s.shopee') ||
+    entradaLower.includes('shp.ee') ||
+    entradaLower.includes('an_redir');
+
   if (urlLower.includes('mercadolivre') || urlLower.includes('mercadolibre')) {
     dados = await extrairMercadoLivre(finalUrl, html);
-  } else if (urlLower.includes('shopee')) {
-    dados = await extrairShopee(finalUrl, html);
+  } else if (isShopee) {
+    dados = await extrairShopee(finalUrl || urlEntrada, html);
   } else if (urlLower.includes('magalu') || urlLower.includes('magazine')) {
     dados = await extrairMagalu(finalUrl, html);
   }
 
   if (!dados) {
-    const $ = cheerio.load(html);
+    const $ = cheerio.load(html || '');
     dados = {
       loja: 'Oferta',
       titulo: $('meta[property="og:title"]').attr('content') || '',
       precoOriginal: '',
       precoOferta: '',
       imagemUrl: $('meta[property="og:image"]').attr('content') || '',
-      linkAfiliado: url
+      linkAfiliado: urlEntrada
     };
+  }
+
+  // Se a imagem veio relativa ou protocol-relative
+  if (dados.imagemUrl && dados.imagemUrl.startsWith('//')) {
+    dados.imagemUrl = 'https:' + dados.imagemUrl;
   }
 
   const imagemBase64 = await baixarImagemBase64(dados.imagemUrl);
 
   return {
     sucesso: true,
-    urlOriginal: url,
+    urlOriginal: urlEntrada,
     loja: dados.loja,
-    titulo: dados.titulo,
-    precoOriginal: dados.precoOriginal,
-    precoOferta: dados.precoOferta,
-    linkAfiliado: dados.linkAfiliado || url,
+    titulo: dados.titulo || '',
+    precoOriginal: dados.precoOriginal || '',
+    precoOferta: dados.precoOferta || '',
+    linkAfiliado: dados.linkAfiliado || urlEntrada,
     imagemBase64
   };
 }
