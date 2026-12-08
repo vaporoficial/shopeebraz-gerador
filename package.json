@@ -1,0 +1,15 @@
+{
+  "name": "shopeebraz-gerador",
+  "version": "1.0.0",
+  "description": "Gerador de artes de ofertas Achadinhos Shopeebraz",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.1"
+  }
+}
